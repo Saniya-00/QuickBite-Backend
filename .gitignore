@@ -1,0 +1,23 @@
+# STS / Eclipse
+.metadata/
+.classpath
+.project
+.settings/
+
+# Maven
+target/
+
+# Java compiled files
+*.class
+
+# Logs
+*.log
+
+# Environment / local secrets
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
