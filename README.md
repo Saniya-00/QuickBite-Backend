@@ -1,153 +1,117 @@
 # QuickBite Backend
 
-QuickBite is an enterprise food delivery and order orchestration backend designed to support restaurant browsing, order placement, digital payment processing, and restaurant order management during high traffic.
+QuickBite is a Spring Boot microservices backend for authentication, restaurant and menu management, order placement, mock payment processing, and notifications.
 
 ## Architecture
 
-The project follows a microservices architecture with the following services:
+All services use Java 21, Spring Boot 4.1.1, and Spring Cloud 2025.1.3. Service-to-service discovery uses Eureka; the API Gateway routes client traffic through Eureka; Order Service calls Payment Service through OpenFeign.
 
-- Eureka Server – Service discovery and registration
-- Auth Service – User registration, login, password security, and JWT authentication
-- Restaurant Service – Restaurant and menu management, and order acceptance/rejection
-- Order Service – Order creation, order status management, and order retrieval
-- Payment Service – Payment processing for orders
-- API Gateway – Single entry point for routing requests to backend services
+| Service | Responsibility | Port | PostgreSQL database |
+| --- | --- | ---: | --- |
+| Eureka Server | Service registry | 8761 | - |
+| API Gateway | Client entry point and service routes | 8080 | - |
+| Auth Service | Registration, login, password hashing, and JWT issuance | 8081 | `quickbite_auth` |
+| Restaurant Service | Restaurants, menus, and restaurant order decisions | 8082 | `quickbite_restaurant` |
+| Order Service | Order creation, status, and retrieval | 8083 | `quickbite_order` |
+| Payment Service | Idempotent mock payment processing and payment-event outbox | 8084 | `quickbite_payment` |
+| Notification Service | Notification REST API and payment-event consumer | 8085 | `quickbite_notification` |
 
-## Technologies Used
+Each database is PostgreSQL on `localhost:5432` by default, with database user `postgres`. Create all five databases before starting the services. Hibernate currently uses `ddl-auto=update`; additive payment idempotency, outbox, and notification event-deduplication structures are created from the JPA entities.
 
-- Java 17
-- Spring Boot
-- Spring Cloud
-- Spring Data JPA / Hibernate
-- Spring Security
-- JWT
-- Spring Cloud Gateway
-- Netflix Eureka
-- OpenFeign
-- Spring Cloud LoadBalancer
-- PostgreSQL
-- Maven
-- Postman
-- Git and GitHub
+## Configuration
 
-## Microservices
+Set these environment variables before starting the services:
 
-### 1. Eureka Server
+| Variable | Used by | Description |
+| --- | --- | --- |
+| `DB_PASSWORD` | All database-backed services | PostgreSQL password |
+| `JWT_SECRET` | Auth Service | High-entropy signing secret of at least 32 bytes |
+| `KAFKA_BOOTSTRAP_SERVERS` | Order, Payment, and Notification Services | Kafka broker list; defaults to `localhost:9092` |
+| `PAYMENT_SUCCESS_TOPIC` | Order, Payment, and Notification Services | Payment-success topic; defaults to `quickbite.payment.success.v1` |
+| `PAYMENT_OUTBOX_POLL_INTERVAL` | Payment Service | Outbox polling delay in milliseconds; defaults to `1000` |
+| `PAYMENT_KAFKA_SEND_TIMEOUT` | Payment Service | Kafka acknowledgement timeout; defaults to `5s` |
 
-Runs on:
+No secrets are committed in application configuration. Set the same `DB_PASSWORD` value for every service, and provide `JWT_SECRET` when starting Auth Service.
 
-`http://localhost:8761`
+## Startup
 
-Provides service registration and discovery for the QuickBite microservices.
+Start PostgreSQL and Kafka, then start the services in this order:
 
-### 2. Auth Service
+1. Eureka Server
+2. Auth, Restaurant, Payment, and Notification Services
+3. Order Service
+4. API Gateway
 
-Runs on:
+Payment Service writes a successful payment and its event to the same PostgreSQL transaction. A scheduled outbox publisher sends committed events to Kafka and marks them published only after broker acknowledgement. Delivery is at least once: Order Service reconciles still-pending orders from the payment event; Notification Service deduplicates by event ID and retries failed processing before routing exhausted retries to its dead-letter topic. Order responses do not wait for notification processing.
 
-`http://localhost:8081`
+The REST notification endpoints remain available independently of Kafka. Existing order-status notifications are dispatched asynchronously by Order Service.
 
-Provides:
+## Resilience
 
-- User registration
-- User login
-- Password hashing
-- JWT generation and validation
+Order Service wraps its Payment Service OpenFeign call with Spring Cloud Circuit Breaker and the Resilience4j Spring Boot 4 module. The `paymentService` breaker uses a count-based sliding window of 10 calls, requires five calls before evaluating a 50% failure threshold, waits 10 seconds before half-open, and permits three half-open calls. The time limiter is configurable and defaults to three seconds.
 
-Database:
+Communication failures return an explicit pending payment outcome; Order Service persists `PAYMENT_PENDING` and reports the failure instead of treating it as success. Confirmed payment declines persist `PAYMENT_FAILED`. Only a `SUCCESS` response allows the order to become `PLACED`.
 
-`quickbite_auth`
+## API endpoints
 
-### 3. Restaurant Service
+All routes below are available directly on the service and through the API Gateway at `http://localhost:8080`.
 
-Runs on:
+### Auth Service
 
-`http://localhost:8082`
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+- `GET /api/auth/users` (ADMIN role required)
 
-Provides:
+Registration does not allow assigning the ADMIN role. Auth Service issues JWTs, but the Gateway and other services do not currently enforce those JWTs; do not treat the current setup as production authorization for non-auth routes.
 
-- Restaurant management
-- Menu management
-- Restaurant menu browsing
-- Accepting orders
-- Rejecting orders
+### Restaurant Service
 
-Database:
+- `GET`, `POST /api/restaurants`
+- `GET`, `PUT`, `DELETE /api/restaurants/{restaurantId}`
+- `GET /api/restaurants/{restaurantId}/menu`
+- `POST /api/restaurants/{restaurantId}/menu`
+- `PUT`, `DELETE /api/restaurants/{restaurantId}/menu/{menuItemId}`
+- `POST /api/restaurants/{restaurantId}/orders/{orderId}/accept`
+- `POST /api/restaurants/{restaurantId}/orders/{orderId}/reject`
 
-`quickbite_restaurant`
+### Order Service
 
-### 4. Order Service
+- `GET`, `POST /api/orders`
+- `GET /api/orders/{orderId}`
+- `GET /api/orders/user/{userId}`
+- `GET /api/orders/restaurant/{restaurantId}`
+- `PUT /api/orders/{orderId}/status`
 
-Runs on:
+### Payment Service
 
-`http://localhost:8083`
+- `POST /api/payments`
 
-Provides:
+Repeating a request for the same order and amount returns the existing payment. A different amount for an already-paid order returns a conflict.
 
-- Order creation
-- Order retrieval
-- Orders by user
-- Orders by restaurant
-- Order status updates
+### Notification Service
 
-The Order Service communicates with the Payment Service using OpenFeign.
+- `POST /api/notifications`
+- `GET /api/notifications/user/{userId}`
+- `GET /api/notifications/restaurant/{restaurantId}`
+- `GET /api/notifications/user/{userId}/unread-count`
+- `PUT /api/notifications/{id}/read`
+- `PUT /api/notifications/user/{userId}/read-all`
+- `DELETE /api/notifications/{id}`
+- `GET /api/notifications/health`
 
-Database:
+## Tests and builds
 
-`quickbite_order`
+Run each service independently from the backend directory:
 
-### 5. Payment Service
-
-Runs on:
-
-`http://localhost:8084`
-
-Provides payment processing for orders.
-
-Database:
-
-`quickbite_payment`
-
-### 6. API Gateway
-
-Runs on:
-
-`http://localhost:8080`
-
-The API Gateway provides a single entry point for client requests and routes requests to the appropriate microservice using Eureka service discovery and load balancing.
-
-## API Routes
-
-Through the API Gateway:
-
-- `/api/auth/**` → Auth Service
-- `/api/restaurants/**` → Restaurant Service
-- `/api/orders/**` → Order Service
-- `/api/payments/**` → Payment Service
-
-## PostgreSQL Databases
-
-The project uses separate PostgreSQL databases for the microservices:
-
-- `quickbite_auth`
-- `quickbite_restaurant`
-- `quickbite_order`
-- `quickbite_payment`
-
-All services use the PostgreSQL user `postgres`.
-
-## Environment Variables
-
-Sensitive credentials are not stored directly in the source code.
-
-The following environment variables are required:
-
-```text
-DB_PASSWORD
-JWT_SECRET
+```powershell
+mvn -f eureka-server\pom.xml clean test
+mvn -f api-gateway\pom.xml clean test
+mvn -f auth-service\pom.xml clean test
+mvn -f restaurant-service\pom.xml clean test
+mvn -f order-service\pom.xml clean test
+mvn -f payment-service\pom.xml clean test
+mvn -f notification-service\pom.xml clean test
 ```
 
-## Notification Service
-
-The Notification Service runs on `http://localhost:8085`, registers with Eureka, and stores notifications in the PostgreSQL database `quickbite_notification`. Create that database manually and set `DB_PASSWORD` before starting the service.
-
-Endpoints are available under `/api/notifications` for creating, listing, marking as read, counting unread notifications, deleting notifications, and checking service health. The gateway route will be added during the integration phase.
+Use `clean verify` in place of `clean test` when a full Maven verification is required. Application-context tests that use PostgreSQL need a reachable database and the correct `DB_PASSWORD`; Kafka integration tests need a reachable broker.

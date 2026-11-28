@@ -1,6 +1,7 @@
 package com.quickbite.notificationservice.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -15,4 +16,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	long countByUserIdAndIsReadFalse(Long userId);
 
 	List<Notification> findByUserIdAndIsReadFalse(Long userId);
+
+	Optional<Notification> findByEventId(String eventId);
 }

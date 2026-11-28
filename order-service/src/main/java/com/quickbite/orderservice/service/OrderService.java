@@ -4,8 +4,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -13,15 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.quickbite.orderservice.client.NotificationClient;
 import com.quickbite.orderservice.client.PaymentClient;
 import com.quickbite.orderservice.dto.NotificationRequest;
 import com.quickbite.orderservice.dto.OrderRequest;
 import com.quickbite.orderservice.dto.OrderResponse;
 import com.quickbite.orderservice.dto.OrderStatusUpdateRequest;
 import com.quickbite.orderservice.dto.PaymentRequest;
+import com.quickbite.orderservice.dto.PaymentResponse;
 import com.quickbite.orderservice.entity.Order;
 import com.quickbite.orderservice.exception.ForbiddenException;
+import com.quickbite.orderservice.exception.PaymentDeclinedException;
+import com.quickbite.orderservice.exception.PaymentPendingException;
 import com.quickbite.orderservice.exception.ResourceNotFoundException;
 import com.quickbite.orderservice.repository.OrderRepository;
 
@@ -31,27 +31,25 @@ public class OrderService {
 	private static final String STATUS_PLACED = "PLACED";
 	private static final List<String> ELIGIBLE_PICKUP_STATUSES = List.of("ACCEPTED", "PREPARING");
 	private static final List<String> ACTIVE_RIDER_STATUSES = List.of("ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY");
-	private static final Logger LOGGER = LoggerFactory.getLogger(OrderService.class);
 
 	private final OrderRepository orderRepository;
 	private final PaymentClient paymentClient;
-	private final NotificationClient notificationClient;
+	private final OrderPaymentStateService orderPaymentStateService;
+	private final NotificationDispatchService notificationDispatchService;
 	private final boolean notificationEnabled;
 
 	@Autowired
 	public OrderService(
 			OrderRepository orderRepository,
 			PaymentClient paymentClient,
-			NotificationClient notificationClient,
+			OrderPaymentStateService orderPaymentStateService,
+			NotificationDispatchService notificationDispatchService,
 			@Value("${notification.enabled:true}") boolean notificationEnabled) {
 		this.orderRepository = orderRepository;
 		this.paymentClient = paymentClient;
-		this.notificationClient = notificationClient;
+		this.orderPaymentStateService = orderPaymentStateService;
+		this.notificationDispatchService = notificationDispatchService;
 		this.notificationEnabled = notificationEnabled;
-	}
-
-	public OrderService(OrderRepository orderRepository, PaymentClient paymentClient) {
-		this(orderRepository, paymentClient, null, false);
 	}
 
 	@Transactional(readOnly = true)
@@ -152,13 +150,12 @@ public class OrderService {
 		return toOrderResponse(orderRepository.save(order));
 	}
 
-	@Transactional
 	public OrderResponse placeOrder(OrderRequest request) {
 		Order order = new Order(
 				request.getUserId(),
 				request.getRestaurantId(),
 				request.getTotalAmount(),
-				STATUS_PLACED);
+				"PAYMENT_PENDING");
 		order.setDeliveryAddress(trimOrNull(request.getDeliveryAddress()));
 		order.setCustomerName(trimOrNull(request.getCustomerName()));
 		order.setCustomerPhone(trimOrNull(request.getCustomerPhone()));
@@ -166,14 +163,26 @@ public class OrderService {
 
 		Order savedOrder = orderRepository.save(order);
 
-		paymentClient.processPayment(new PaymentRequest(
+		PaymentResponse paymentResponse = paymentClient.processPayment(new PaymentRequest(
 				savedOrder.getOrderId(),
-				savedOrder.getTotalAmount()));
+				savedOrder.getTotalAmount(),
+				savedOrder.getUserId(),
+				savedOrder.getRestaurantId()));
 
-		scheduleNotification(savedOrder, "ORDER_PLACED", "Order placed",
+		if (paymentResponse != null && "SUCCESS".equalsIgnoreCase(paymentResponse.getPaymentStatus())) {
+			Order confirmedOrder = orderPaymentStateService.setPaymentStatus(savedOrder.getOrderId(), STATUS_PLACED);
+			scheduleNotification(confirmedOrder, "ORDER_PLACED", "Order placed",
 				"Your order " + savedOrder.getOrderId() + " has been placed.");
+			return toOrderResponse(confirmedOrder);
+		}
 
-		return toOrderResponse(savedOrder);
+		if (paymentResponse != null && "FAILED".equalsIgnoreCase(paymentResponse.getPaymentStatus())) {
+			orderPaymentStateService.setPaymentStatus(savedOrder.getOrderId(), "PAYMENT_FAILED");
+			throw new PaymentDeclinedException("Payment failed for order " + savedOrder.getOrderId());
+		}
+
+		orderPaymentStateService.setPaymentStatus(savedOrder.getOrderId(), "PAYMENT_PENDING");
+		throw new PaymentPendingException("Payment status is pending for order " + savedOrder.getOrderId());
 	}
 
 	@Transactional
@@ -252,11 +261,7 @@ public class OrderService {
 				title,
 				message);
 		Runnable sendNotification = () -> {
-			try {
-				notificationClient.createNotification(request);
-			} catch (Exception ex) {
-				LOGGER.warn("Failed to send {} notification for order {}", type, order.getOrderId(), ex);
-			}
+			notificationDispatchService.dispatch(request, type, order.getOrderId());
 		};
 
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {

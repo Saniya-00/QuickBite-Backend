@@ -11,9 +11,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "notification")
+@Table(name = "notification", uniqueConstraints = @UniqueConstraint(
+		name = "uk_notification_event_id",
+		columnNames = "event_id"))
 public class Notification {
 
 	@Id
@@ -28,6 +31,9 @@ public class Notification {
 
 	@Column(name = "restaurant_id")
 	private Long restaurantId;
+
+	@Column(name = "event_id")
+	private String eventId;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
@@ -95,6 +101,14 @@ public class Notification {
 
 	public void setRestaurantId(Long restaurantId) {
 		this.restaurantId = restaurantId;
+	}
+
+	public String getEventId() {
+		return eventId;
+	}
+
+	public void setEventId(String eventId) {
+		this.eventId = eventId;
 	}
 
 	public NotificationType getType() {

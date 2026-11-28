@@ -77,6 +77,10 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.badRequest().body(new ErrorResponse("Invalid request payload or role value"));
 	}
 
+	@ExceptionHandler(InvalidRegistrationRoleException.class)
+	public ResponseEntity<ErrorResponse> handleInvalidRegistrationRole(InvalidRegistrationRoleException ex) {
+		return ResponseEntity.badRequest().body(new ErrorResponse(ex.getMessage()));
+	}
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
 		String message = ex.getBindingResult().getFieldErrors().stream()

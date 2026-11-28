@@ -21,6 +21,7 @@ import com.quickbite.authservice.entity.User;
 import com.quickbite.authservice.exception.DuplicateEmailException;
 import com.quickbite.authservice.exception.ForbiddenOperationException;
 import com.quickbite.authservice.exception.InvalidCredentialsException;
+import com.quickbite.authservice.exception.InvalidRegistrationRoleException;
 import com.quickbite.authservice.repository.UserRepository;
 import com.quickbite.authservice.security.JwtUtil;
 import com.quickbite.authservice.service.AuthService;
@@ -125,6 +126,15 @@ class AuthServiceApplicationTests {
 
         verify(userRepository, never()).save(any(User.class));
         verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    void registrationCannotAssignAdminRole() {
+        registerRequest.setRole(Role.ADMIN);
+
+        assertThrows(InvalidRegistrationRoleException.class, () -> authService.register(registerRequest));
+
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test

@@ -19,6 +19,7 @@ import com.quickbite.authservice.entity.User;
 import com.quickbite.authservice.exception.DuplicateEmailException;
 import com.quickbite.authservice.exception.ForbiddenOperationException;
 import com.quickbite.authservice.exception.InvalidCredentialsException;
+import com.quickbite.authservice.exception.InvalidRegistrationRoleException;
 import com.quickbite.authservice.repository.UserRepository;
 import com.quickbite.authservice.security.JwtUtil;
 
@@ -43,7 +44,7 @@ public class AuthService {
 		captchaService.verifyCaptcha(request.getCaptchaId(), request.getCaptchaAnswer());
 		Role role = request.getRole() != null ? request.getRole() : Role.CUSTOMER;
 		if (role == Role.ADMIN) {
-			throw new ForbiddenOperationException("Admin accounts cannot be self-assigned");
+			throw new InvalidRegistrationRoleException("ADMIN role cannot be assigned during registration");
 		}
 		String email = request.getEmail().trim().toLowerCase();
 		if (userRepository.existsByEmail(email)) {

@@ -44,4 +44,14 @@ public class GlobalExceptionHandler {
 				.collect(Collectors.joining(", "));
 		return ResponseEntity.badRequest().body(new ErrorResponse(message));
 	}
+
+	@ExceptionHandler(PaymentDeclinedException.class)
+	public ResponseEntity<ErrorResponse> handlePaymentDeclined(PaymentDeclinedException ex) {
+		return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(new ErrorResponse(ex.getMessage()));
+	}
+
+	@ExceptionHandler(PaymentPendingException.class)
+	public ResponseEntity<ErrorResponse> handlePaymentPending(PaymentPendingException ex) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorResponse(ex.getMessage()));
+	}
 }

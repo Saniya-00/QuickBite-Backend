@@ -10,6 +10,8 @@ Standalone QuickBite microservice for storing and querying user and restaurant n
 - PostgreSQL database: `quickbite_notification`
 - Database user: `postgres`
 - Password: set the `DB_PASSWORD` environment variable before starting the service.
+- Kafka brokers: `KAFKA_BOOTSTRAP_SERVERS` (defaults to `localhost:9092`)
+- Payment-success topic: `PAYMENT_SUCCESS_TOPIC` (defaults to `quickbite.payment.success.v1`)
 
 Create the database manually before first startup:
 
@@ -33,6 +35,8 @@ Hibernate is configured with `spring.jpa.hibernate.ddl-auto=update`.
 | `GET` | `/api/notifications/health` | Health check (`UP`) |
 
 The create request requires at least one of `userId` or `restaurantId`, plus `type`, `title`, and `message`. `orderId` and either recipient ID may be omitted where not applicable.
+
+The service also consumes successful payment events from Kafka. Failed event processing is retried and then routed to the topic's dead-letter topic. Notifications created from payment events are deduplicated by event ID; REST-created notifications and all existing endpoints remain available.
 
 ## Example requests
 
