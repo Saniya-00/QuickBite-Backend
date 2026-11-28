@@ -1,5 +1,7 @@
 package com.quickbite.authservice.service;
 
+import java.util.List;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,6 +10,7 @@ import com.quickbite.authservice.dto.AuthResponse;
 import com.quickbite.authservice.dto.LoginRequest;
 import com.quickbite.authservice.dto.RegisterRequest;
 import com.quickbite.authservice.dto.UserResponse;
+import com.quickbite.authservice.entity.Role;
 import com.quickbite.authservice.entity.User;
 import com.quickbite.authservice.exception.DuplicateEmailException;
 import com.quickbite.authservice.exception.InvalidCredentialsException;
@@ -33,9 +36,10 @@ public class AuthService {
 		if (userRepository.existsByEmail(email)) {
 			throw new DuplicateEmailException("Email is already registered");
 		}
-		User user = new User(email, passwordEncoder.encode(request.getPassword()));
+		Role role = request.getRole() != null ? request.getRole() : Role.CUSTOMER;
+		User user = new User(email, passwordEncoder.encode(request.getPassword()), role);
 		User saved = userRepository.save(user);
-		return new UserResponse(saved.getUserId(), saved.getEmail());
+		return toUserResponse(saved);
 	}
 
 	public AuthResponse login(LoginRequest request) {
@@ -45,12 +49,28 @@ public class AuthService {
 		if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
 			throw new InvalidCredentialsException("Invalid email or password");
 		}
-		return new AuthResponse(jwtUtil.generateToken(user.getEmail()));
+		Role userRole = user.getRole() != null ? user.getRole() : Role.CUSTOMER;
+		if (request.getRole() != null && request.getRole() != userRole) {
+			throw new InvalidCredentialsException(
+					"This account is registered as " + userRole.name() + ", not " + request.getRole().name());
+		}
+		String token = jwtUtil.generateToken(user.getEmail(), userRole);
+		return new AuthResponse(token, user.getUserId(), user.getEmail(), userRole);
 	}
 
 	public UserResponse getCurrentUser(String email) {
 		User user = userRepository.findByEmail(email)
 				.orElseThrow(() -> new InvalidCredentialsException("User not found"));
-		return new UserResponse(user.getUserId(), user.getEmail());
+		return toUserResponse(user);
+	}
+
+	@Transactional(readOnly = true)
+	public List<UserResponse> listUsers() {
+		return userRepository.findAll().stream().map(this::toUserResponse).toList();
+	}
+
+	private UserResponse toUserResponse(User user) {
+		Role role = user.getRole() != null ? user.getRole() : Role.CUSTOMER;
+		return new UserResponse(user.getUserId(), user.getEmail(), role);
 	}
 }

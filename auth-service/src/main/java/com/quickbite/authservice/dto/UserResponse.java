@@ -1,16 +1,24 @@
 package com.quickbite.authservice.dto;
 
+import com.quickbite.authservice.entity.Role;
+
 public class UserResponse {
 
 	private Long userId;
 	private String email;
+	private Role role;
 
 	public UserResponse() {
 	}
 
 	public UserResponse(Long userId, String email) {
+		this(userId, email, Role.CUSTOMER);
+	}
+
+	public UserResponse(Long userId, String email, Role role) {
 		this.userId = userId;
 		this.email = email;
+		this.role = role;
 	}
 
 	public Long getUserId() {
@@ -27,5 +35,13 @@ public class UserResponse {
 
 	public void setEmail(String email) {
 		this.email = email;
+	}
+
+	public Role getRole() {
+		return role;
+	}
+
+	public void setRole(Role role) {
+		this.role = role;
 	}
 }

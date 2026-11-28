@@ -1,5 +1,7 @@
 package com.quickbite.authservice.controller;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -40,5 +42,10 @@ public class AuthController {
 	@GetMapping("/me")
 	public ResponseEntity<UserResponse> me(Authentication authentication) {
 		return ResponseEntity.ok(authService.getCurrentUser(authentication.getName()));
+	}
+
+	@GetMapping("/users")
+	public ResponseEntity<List<UserResponse>> listUsers() {
+		return ResponseEntity.ok(authService.listUsers());
 	}
 }

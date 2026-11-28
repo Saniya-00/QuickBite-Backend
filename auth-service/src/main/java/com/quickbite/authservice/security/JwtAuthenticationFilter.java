@@ -1,15 +1,17 @@
 package com.quickbite.authservice.security;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.List;
 
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.quickbite.authservice.entity.Role;
 import com.quickbite.authservice.repository.UserRepository;
 
 import io.jsonwebtoken.JwtException;
@@ -42,11 +44,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		try {
 			if (jwtUtil.isTokenValid(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
 				String email = jwtUtil.extractEmail(token);
-				if (email != null && userRepository.findByEmail(email).isPresent()) {
-					UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-							email, null, Collections.emptyList());
-					authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-					SecurityContextHolder.getContext().setAuthentication(authentication);
+				if (email != null) {
+					userRepository.findByEmail(email).ifPresent(user -> {
+						Role role = user.getRole() != null ? user.getRole() : Role.CUSTOMER;
+						List<SimpleGrantedAuthority> authorities = List
+								.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+						UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+								email, null, authorities);
+						authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+						SecurityContextHolder.getContext().setAuthentication(authentication);
+					});
 				}
 			}
 		} catch (JwtException | IllegalArgumentException ex) {
