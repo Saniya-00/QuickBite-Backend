@@ -8,6 +8,8 @@ import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.quickbite.authservice.entity.Role;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -27,10 +29,16 @@ public class JwtUtil {
 	}
 
 	public String generateToken(String email) {
+		return generateToken(email, Role.CUSTOMER);
+	}
+
+	public String generateToken(String email, Role role) {
 		Date issuedAt = new Date();
 		Date expiry = new Date(issuedAt.getTime() + expirationMs);
+		Role effectiveRole = role != null ? role : Role.CUSTOMER;
 		return Jwts.builder()
 				.subject(email)
+				.claim("role", effectiveRole.name())
 				.issuedAt(issuedAt)
 				.expiration(expiry)
 				.signWith(signingKey)
@@ -39,6 +47,11 @@ public class JwtUtil {
 
 	public String extractEmail(String token) {
 		return parseClaims(token).getSubject();
+	}
+
+	public String extractRole(String token) {
+		Object roleClaim = parseClaims(token).get("role");
+		return roleClaim != null ? roleClaim.toString() : Role.CUSTOMER.name();
 	}
 
 	public boolean isTokenValid(String token) {
