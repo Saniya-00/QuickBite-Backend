@@ -17,7 +17,8 @@ class ApiGatewayApplicationTests {
 			"auth-service",
 			"restaurant-service",
 			"order-service",
-			"payment-service");
+			"payment-service",
+			"notification-service");
 
 	@Autowired
 	private RouteDefinitionLocator routeDefinitionLocator;

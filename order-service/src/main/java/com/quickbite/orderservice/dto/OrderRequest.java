@@ -17,6 +17,11 @@ public class OrderRequest {
 	@DecimalMin("0.0")
 	private BigDecimal totalAmount;
 
+	private String deliveryAddress;
+	private String customerName;
+	private String customerPhone;
+	private String deliveryInstructions;
+
 	public Long getUserId() {
 		return userId;
 	}
@@ -39,5 +44,37 @@ public class OrderRequest {
 
 	public void setTotalAmount(BigDecimal totalAmount) {
 		this.totalAmount = totalAmount;
+	}
+
+	public String getDeliveryAddress() {
+		return deliveryAddress;
+	}
+
+	public void setDeliveryAddress(String deliveryAddress) {
+		this.deliveryAddress = deliveryAddress;
+	}
+
+	public String getCustomerName() {
+		return customerName;
+	}
+
+	public void setCustomerName(String customerName) {
+		this.customerName = customerName;
+	}
+
+	public String getCustomerPhone() {
+		return customerPhone;
+	}
+
+	public void setCustomerPhone(String customerPhone) {
+		this.customerPhone = customerPhone;
+	}
+
+	public String getDeliveryInstructions() {
+		return deliveryInstructions;
+	}
+
+	public void setDeliveryInstructions(String deliveryInstructions) {
+		this.deliveryInstructions = deliveryInstructions;
 	}
 }

@@ -1,5 +1,7 @@
 package com.quickbite.paymentservice.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,16 @@ public class PaymentService {
 
 	public PaymentService(PaymentRepository paymentRepository) {
 		this.paymentRepository = paymentRepository;
+	}
+
+	@Transactional(readOnly = true)
+	public List<PaymentResponse> listPayments() {
+		return paymentRepository.findAll().stream().map(this::toPaymentResponse).toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<PaymentResponse> listPaymentsByOrder(Long orderId) {
+		return paymentRepository.findByOrderId(orderId).stream().map(this::toPaymentResponse).toList();
 	}
 
 	@Transactional

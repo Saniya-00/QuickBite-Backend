@@ -31,13 +31,21 @@ public class MenuItem {
 	@Column(nullable = false, precision = 10, scale = 2)
 	private BigDecimal price;
 
+	@Column(nullable = false, columnDefinition = "boolean default true")
+	private Boolean available = true;
+
 	public MenuItem() {
 	}
 
 	public MenuItem(Restaurant restaurant, String name, BigDecimal price) {
+		this(restaurant, name, price, true);
+	}
+
+	public MenuItem(Restaurant restaurant, String name, BigDecimal price, Boolean available) {
 		this.restaurant = restaurant;
 		this.name = name;
 		this.price = price;
+		this.available = available != null ? available : true;
 	}
 
 	public Long getMenuItemId() {
@@ -70,5 +78,13 @@ public class MenuItem {
 
 	public void setPrice(BigDecimal price) {
 		this.price = price;
+	}
+
+	public Boolean getAvailable() {
+		return available;
+	}
+
+	public void setAvailable(Boolean available) {
+		this.available = available != null ? available : true;
 	}
 }

@@ -1,5 +1,6 @@
 package com.quickbite.orderservice.service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
@@ -20,6 +21,7 @@ import com.quickbite.orderservice.dto.OrderResponse;
 import com.quickbite.orderservice.dto.OrderStatusUpdateRequest;
 import com.quickbite.orderservice.dto.PaymentRequest;
 import com.quickbite.orderservice.entity.Order;
+import com.quickbite.orderservice.exception.ForbiddenException;
 import com.quickbite.orderservice.exception.ResourceNotFoundException;
 import com.quickbite.orderservice.repository.OrderRepository;
 
@@ -27,6 +29,8 @@ import com.quickbite.orderservice.repository.OrderRepository;
 public class OrderService {
 
 	private static final String STATUS_PLACED = "PLACED";
+	private static final List<String> ELIGIBLE_PICKUP_STATUSES = List.of("ACCEPTED", "PREPARING");
+	private static final List<String> ACTIVE_RIDER_STATUSES = List.of("ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY");
 	private static final Logger LOGGER = LoggerFactory.getLogger(OrderService.class);
 
 	private final OrderRepository orderRepository;
@@ -61,6 +65,28 @@ public class OrderService {
 	}
 
 	@Transactional(readOnly = true)
+	public OrderResponse getOrderForCaller(Long orderId, String callerRole, Long callerUserId, Long callerRestaurantId) {
+		Order order = findOrder(orderId);
+		if ("ADMIN".equals(callerRole)) {
+			return toOrderResponse(order);
+		}
+		if ("CUSTOMER".equals(callerRole) && callerUserId != null && order.getUserId().equals(callerUserId)) {
+			return toOrderResponse(order);
+		}
+		if ("RESTAURANT".equals(callerRole) && callerRestaurantId != null
+				&& order.getRestaurantId().equals(callerRestaurantId)) {
+			return toOrderResponse(order);
+		}
+		if ("DELIVERY_PARTNER".equals(callerRole) && callerUserId != null
+				&& (callerUserId.equals(order.getDeliveryPartnerId())
+						|| (order.getDeliveryPartnerId() == null
+								&& ELIGIBLE_PICKUP_STATUSES.contains(order.getStatus().toUpperCase(Locale.ROOT))))) {
+			return toOrderResponse(order);
+		}
+		throw new ForbiddenException("You do not have access to this order");
+	}
+
+	@Transactional(readOnly = true)
 	public List<OrderResponse> listOrdersByUser(Long userId) {
 		return orderRepository.findByUserId(userId).stream().map(this::toOrderResponse).toList();
 	}
@@ -70,6 +96,62 @@ public class OrderService {
 		return orderRepository.findByRestaurantId(restaurantId).stream().map(this::toOrderResponse).toList();
 	}
 
+	@Transactional(readOnly = true)
+	public List<OrderResponse> listAvailableForDelivery() {
+		return orderRepository.findByDeliveryPartnerIdIsNullAndStatusIn(ELIGIBLE_PICKUP_STATUSES).stream()
+				.map(this::toOrderResponse)
+				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<OrderResponse> listMyDeliveries(Long deliveryPartnerId) {
+		return orderRepository.findByDeliveryPartnerId(deliveryPartnerId).stream()
+				.map(this::toOrderResponse)
+				.toList();
+	}
+
+	@Transactional
+	public OrderResponse assignDeliveryPartner(Long orderId, Long deliveryPartnerId) {
+		Order order = findOrder(orderId);
+		String status = order.getStatus().toUpperCase(Locale.ROOT);
+		if (!ELIGIBLE_PICKUP_STATUSES.contains(status)) {
+			throw new ForbiddenException("Order is not ready for delivery assignment");
+		}
+		if (order.getDeliveryPartnerId() != null && !order.getDeliveryPartnerId().equals(deliveryPartnerId)) {
+			throw new IllegalStateException("Order is already claimed by another delivery rider");
+		}
+		List<Order> activeForRider = orderRepository.findByDeliveryPartnerIdAndStatusIn(
+				deliveryPartnerId, ACTIVE_RIDER_STATUSES);
+		boolean busyWithAnotherOrder = activeForRider.stream()
+				.anyMatch(o -> !o.getOrderId().equals(orderId));
+		if (busyWithAnotherOrder) {
+			throw new IllegalStateException("Finish or release your active delivery before accepting a new order");
+		}
+		order.setDeliveryPartnerId(deliveryPartnerId);
+		if (order.getAssignedAt() == null) {
+			order.setAssignedAt(Instant.now());
+		}
+		Order saved = orderRepository.save(order);
+		scheduleNotification(saved, "RIDER_ASSIGNED", "Delivery rider assigned",
+				"A QuickBite delivery partner accepted order " + saved.getOrderId() + " and is on the way to the kitchen.");
+		return toOrderResponse(saved);
+	}
+
+	@Transactional
+	public OrderResponse releaseDeliveryPartner(Long orderId, Long callerUserId, String callerRole) {
+		Order order = findOrder(orderId);
+		if (!"ADMIN".equals(callerRole)
+				&& (order.getDeliveryPartnerId() == null || !order.getDeliveryPartnerId().equals(callerUserId))) {
+			throw new ForbiddenException("You can only release your own delivery assignment");
+		}
+		if ("DELIVERED".equalsIgnoreCase(order.getStatus())) {
+			throw new ForbiddenException("Delivered orders cannot be released");
+		}
+		order.setDeliveryPartnerId(null);
+		order.setAssignedAt(null);
+		return toOrderResponse(orderRepository.save(order));
+	}
+
 	@Transactional
 	public OrderResponse placeOrder(OrderRequest request) {
 		Order order = new Order(
@@ -77,6 +159,10 @@ public class OrderService {
 				request.getRestaurantId(),
 				request.getTotalAmount(),
 				STATUS_PLACED);
+		order.setDeliveryAddress(trimOrNull(request.getDeliveryAddress()));
+		order.setCustomerName(trimOrNull(request.getCustomerName()));
+		order.setCustomerPhone(trimOrNull(request.getCustomerPhone()));
+		order.setDeliveryInstructions(trimOrNull(request.getDeliveryInstructions()));
 
 		Order savedOrder = orderRepository.save(order);
 
@@ -93,7 +179,45 @@ public class OrderService {
 	@Transactional
 	public OrderResponse updateOrderStatus(Long orderId, OrderStatusUpdateRequest request) {
 		Order order = findOrder(orderId);
-		order.setStatus(request.getStatus().trim());
+		order.setStatus(request.getStatus().trim().toUpperCase(Locale.ROOT));
+		Order savedOrder = orderRepository.save(order);
+		scheduleStatusNotification(savedOrder);
+		return toOrderResponse(savedOrder);
+	}
+
+	@Transactional
+	public OrderResponse updateOrderStatusForCaller(Long orderId, OrderStatusUpdateRequest request,
+			String callerRole, Long callerUserId, Long callerRestaurantId, boolean isInternalService) {
+		Order order = findOrder(orderId);
+		String nextStatus = request.getStatus().trim().toUpperCase(Locale.ROOT);
+
+		if (!isInternalService && !"ADMIN".equals(callerRole)) {
+			if ("RESTAURANT".equals(callerRole)) {
+				if (callerRestaurantId == null || !order.getRestaurantId().equals(callerRestaurantId)) {
+					throw new ForbiddenException("You can only update orders for your own restaurant");
+				}
+				if (!List.of("ACCEPTED", "PREPARING", "REJECTED").contains(nextStatus)) {
+					throw new ForbiddenException("Restaurant cannot transition order to " + nextStatus);
+				}
+			} else if ("DELIVERY_PARTNER".equals(callerRole)) {
+				if (callerUserId == null || order.getDeliveryPartnerId() == null
+						|| !order.getDeliveryPartnerId().equals(callerUserId)) {
+					throw new ForbiddenException("You can only update your own assigned deliveries");
+				}
+				if (!List.of("OUT_FOR_DELIVERY", "DELIVERED").contains(nextStatus)) {
+					throw new ForbiddenException("Delivery partner cannot transition order to " + nextStatus);
+				}
+			} else {
+				throw new ForbiddenException("Forbidden: insufficient role permissions");
+			}
+		}
+
+		order.setStatus(nextStatus);
+		if ("OUT_FOR_DELIVERY".equals(nextStatus)) {
+			order.setPickedUpAt(Instant.now());
+		} else if ("DELIVERED".equals(nextStatus)) {
+			order.setDeliveredAt(Instant.now());
+		}
 		Order savedOrder = orderRepository.save(order);
 		scheduleStatusNotification(savedOrder);
 		return toOrderResponse(savedOrder);
@@ -153,11 +277,28 @@ public class OrderService {
 	}
 
 	private OrderResponse toOrderResponse(Order order) {
-		return new OrderResponse(
+		OrderResponse response = new OrderResponse(
 				order.getOrderId(),
 				order.getUserId(),
 				order.getRestaurantId(),
 				order.getTotalAmount(),
-				order.getStatus());
+				order.getStatus(),
+				order.getDeliveryPartnerId());
+		response.setDeliveryAddress(order.getDeliveryAddress());
+		response.setCustomerName(order.getCustomerName());
+		response.setCustomerPhone(order.getCustomerPhone());
+		response.setDeliveryInstructions(order.getDeliveryInstructions());
+		response.setAssignedAt(order.getAssignedAt());
+		response.setPickedUpAt(order.getPickedUpAt());
+		response.setDeliveredAt(order.getDeliveredAt());
+		return response;
+	}
+
+	private static String trimOrNull(String value) {
+		if (value == null) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.isEmpty() ? null : trimmed;
 	}
 }

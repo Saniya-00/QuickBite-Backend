@@ -6,3 +6,4 @@ public enum Role {
 	DELIVERY_PARTNER,
 	ADMIN
 }
+

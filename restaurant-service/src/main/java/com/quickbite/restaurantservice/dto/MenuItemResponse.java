@@ -8,15 +8,21 @@ public class MenuItemResponse {
 	private Long restaurantId;
 	private String name;
 	private BigDecimal price;
+	private Boolean available;
 
 	public MenuItemResponse() {
 	}
 
 	public MenuItemResponse(Long menuItemId, Long restaurantId, String name, BigDecimal price) {
+		this(menuItemId, restaurantId, name, price, true);
+	}
+
+	public MenuItemResponse(Long menuItemId, Long restaurantId, String name, BigDecimal price, Boolean available) {
 		this.menuItemId = menuItemId;
 		this.restaurantId = restaurantId;
 		this.name = name;
 		this.price = price;
+		this.available = available != null ? available : true;
 	}
 
 	public Long getMenuItemId() {
@@ -49,5 +55,13 @@ public class MenuItemResponse {
 
 	public void setPrice(BigDecimal price) {
 		this.price = price;
+	}
+
+	public Boolean getAvailable() {
+		return available;
+	}
+
+	public void setAvailable(Boolean available) {
+		this.available = available;
 	}
 }

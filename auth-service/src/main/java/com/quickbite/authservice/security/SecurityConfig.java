@@ -35,8 +35,13 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf.disable())
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
+						.requestMatchers(HttpMethod.GET, "/api/auth/captcha").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/auth/users").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.POST, "/api/auth/restaurant-applications", "/api/auth/activate").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/auth/restaurant-applications/status", "/api/auth/activate/verify").permitAll()
+						.requestMatchers("/api/auth/restaurant-applications/**", "/api/auth/restaurants/**", "/api/auth/audit-logs/**").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.GET, "/api/auth/users", "/api/auth/users/**").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.PUT, "/api/auth/users/**").hasRole("ADMIN")
 						.anyRequest().authenticated())
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint((request, response, authException) -> {

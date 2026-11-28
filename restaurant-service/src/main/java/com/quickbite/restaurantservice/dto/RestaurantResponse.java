@@ -5,14 +5,20 @@ public class RestaurantResponse {
 	private Long restaurantId;
 	private String name;
 	private String location;
+	private Long ownerUserId;
 
 	public RestaurantResponse() {
 	}
 
 	public RestaurantResponse(Long restaurantId, String name, String location) {
+		this(restaurantId, name, location, null);
+	}
+
+	public RestaurantResponse(Long restaurantId, String name, String location, Long ownerUserId) {
 		this.restaurantId = restaurantId;
 		this.name = name;
 		this.location = location;
+		this.ownerUserId = ownerUserId;
 	}
 
 	public Long getRestaurantId() {
@@ -37,5 +43,13 @@ public class RestaurantResponse {
 
 	public void setLocation(String location) {
 		this.location = location;
+	}
+
+	public Long getOwnerUserId() {
+		return ownerUserId;
+	}
+
+	public void setOwnerUserId(Long ownerUserId) {
+		this.ownerUserId = ownerUserId;
 	}
 }

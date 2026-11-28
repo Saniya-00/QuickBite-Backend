@@ -22,12 +22,21 @@ public class Restaurant {
 	@Column(nullable = false)
 	private String location;
 
+	@Column(name = "owner_user_id")
+	private Long ownerUserId;
+
 	public Restaurant() {
 	}
 
 	public Restaurant(String name, String location) {
 		this.name = name;
 		this.location = location;
+	}
+
+	public Restaurant(String name, String location, Long ownerUserId) {
+		this.name = name;
+		this.location = location;
+		this.ownerUserId = ownerUserId;
 	}
 
 	public Long getRestaurantId() {
@@ -52,5 +61,13 @@ public class Restaurant {
 
 	public void setLocation(String location) {
 		this.location = location;
+	}
+
+	public Long getOwnerUserId() {
+		return ownerUserId;
+	}
+
+	public void setOwnerUserId(Long ownerUserId) {
+		this.ownerUserId = ownerUserId;
 	}
 }

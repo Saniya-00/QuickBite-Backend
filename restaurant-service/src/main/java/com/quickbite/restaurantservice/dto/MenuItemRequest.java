@@ -15,6 +15,8 @@ public class MenuItemRequest {
 	@DecimalMin("0.0")
 	private BigDecimal price;
 
+	private Boolean available = true;
+
 	public String getName() {
 		return name;
 	}
@@ -29,5 +31,13 @@ public class MenuItemRequest {
 
 	public void setPrice(BigDecimal price) {
 		this.price = price;
+	}
+
+	public Boolean getAvailable() {
+		return available;
+	}
+
+	public void setAvailable(Boolean available) {
+		this.available = available != null ? available : true;
 	}
 }
