@@ -1,5 +1,7 @@
 package com.quickbite.orderservice.exception;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
@@ -51,7 +53,15 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(PaymentPendingException.class)
-	public ResponseEntity<ErrorResponse> handlePaymentPending(PaymentPendingException ex) {
-		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorResponse(ex.getMessage()));
+	public ResponseEntity<Map<String, Object>> handlePaymentPending(PaymentPendingException ex) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("message", ex.getMessage());
+		body.put("code", "PAYMENT_SERVICE_UNAVAILABLE");
+		body.put("orderStatus", "PAYMENT_PENDING");
+		body.put("retryAfterSeconds", ex.getRetryAfterSeconds());
+		if (ex.getOrderId() != null) {
+			body.put("orderId", ex.getOrderId());
+		}
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
 	}
 }

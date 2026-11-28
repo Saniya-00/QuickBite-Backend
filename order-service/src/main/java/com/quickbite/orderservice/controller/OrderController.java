@@ -132,6 +132,15 @@ public class OrderController {
 		return ResponseEntity.status(HttpStatus.CREATED).body(orderService.placeOrder(request));
 	}
 
+	@PostMapping("/{orderId}/retry-payment")
+	public ResponseEntity<OrderResponse> retryPayment(
+			@PathVariable Long orderId,
+			@RequestHeader(value = "X-Auth-Role", required = false) String callerRole,
+			@RequestHeader(value = "X-Auth-User-Id", required = false) Long callerUserId) {
+		requireRole(callerRole, "CUSTOMER", "ADMIN");
+		return ResponseEntity.ok(orderService.retryPaymentForOrder(orderId, callerRole, callerUserId));
+	}
+
 	@PutMapping("/{orderId}/status")
 	public ResponseEntity<OrderResponse> updateOrderStatus(
 			@PathVariable Long orderId,

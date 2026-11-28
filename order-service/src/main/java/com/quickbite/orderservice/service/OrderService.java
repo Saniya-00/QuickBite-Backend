@@ -182,7 +182,46 @@ public class OrderService {
 		}
 
 		orderPaymentStateService.setPaymentStatus(savedOrder.getOrderId(), "PAYMENT_PENDING");
-		throw new PaymentPendingException("Payment status is pending for order " + savedOrder.getOrderId());
+		throw new PaymentPendingException(
+				"Payment service is temporarily unavailable. Please try again in 30 seconds.",
+				savedOrder.getOrderId(),
+				30);
+	}
+
+	public OrderResponse retryPaymentForOrder(Long orderId, String callerRole, Long callerUserId) {
+		Order order = findOrder(orderId);
+		if (!"ADMIN".equals(callerRole)
+				&& (!"CUSTOMER".equals(callerRole) || callerUserId == null || !order.getUserId().equals(callerUserId))) {
+			throw new ForbiddenException("You can only retry payment for your own orders");
+		}
+		String currentStatus = order.getStatus().toUpperCase(Locale.ROOT);
+		if (List.of("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED").contains(currentStatus)) {
+			return toOrderResponse(order);
+		}
+
+		PaymentResponse paymentResponse = paymentClient.processPayment(new PaymentRequest(
+				order.getOrderId(),
+				order.getTotalAmount(),
+				order.getUserId(),
+				order.getRestaurantId()));
+
+		if (paymentResponse != null && "SUCCESS".equalsIgnoreCase(paymentResponse.getPaymentStatus())) {
+			Order confirmedOrder = orderPaymentStateService.setPaymentStatus(order.getOrderId(), STATUS_PLACED);
+			scheduleNotification(confirmedOrder, "ORDER_PLACED", "Order placed",
+					"Your order " + order.getOrderId() + " has been placed.");
+			return toOrderResponse(confirmedOrder);
+		}
+
+		if (paymentResponse != null && "FAILED".equalsIgnoreCase(paymentResponse.getPaymentStatus())) {
+			orderPaymentStateService.setPaymentStatus(order.getOrderId(), "PAYMENT_FAILED");
+			throw new PaymentDeclinedException("Payment failed for order " + order.getOrderId());
+		}
+
+		orderPaymentStateService.setPaymentStatus(order.getOrderId(), "PAYMENT_PENDING");
+		throw new PaymentPendingException(
+				"Payment service is temporarily unavailable. Please try again in 30 seconds.",
+				order.getOrderId(),
+				30);
 	}
 
 	@Transactional

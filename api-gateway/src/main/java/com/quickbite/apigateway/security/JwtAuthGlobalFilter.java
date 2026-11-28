@@ -136,13 +136,17 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 		if (path.startsWith("/api/auth/users")
 				|| path.startsWith("/api/auth/restaurant-applications")
 				|| path.startsWith("/api/auth/restaurants")
-				|| path.startsWith("/api/auth/audit-logs")) {
+				|| path.startsWith("/api/auth/audit-logs")
+				|| path.contains("/actuator")) {
 			return false;
 		}
 		if (path.startsWith("/api/restaurants")) {
 			return "RESTAURANT".equals(role);
 		}
 		if (path.equals("/api/orders") && method == HttpMethod.POST) {
+			return "CUSTOMER".equals(role);
+		}
+		if (method == HttpMethod.POST && path.matches("^/api/orders/\\d+/retry-payment$")) {
 			return "CUSTOMER".equals(role);
 		}
 		if (path.equals("/api/orders") && method == HttpMethod.GET) {
