@@ -7,7 +7,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.quickbite.notificationservice.dto.NotificationRequest;
 import com.quickbite.notificationservice.dto.NotificationResponse;
+import com.quickbite.notificationservice.dto.PaymentSuccessEvent;
 import com.quickbite.notificationservice.entity.Notification;
+import com.quickbite.notificationservice.entity.NotificationType;
 import com.quickbite.notificationservice.exception.ResourceNotFoundException;
 import com.quickbite.notificationservice.repository.NotificationRepository;
 
@@ -30,6 +32,26 @@ public class NotificationService {
 				request.getTitle(),
 				request.getMessage());
 		return toNotificationResponse(notificationRepository.save(notification));
+	}
+
+	@Transactional
+	public void processPaymentSuccess(PaymentSuccessEvent event) {
+		if (event.getEventId() == null || event.getUserId() == null) {
+			throw new IllegalArgumentException("Payment success event must include eventId and userId");
+		}
+		if (notificationRepository.findByEventId(event.getEventId()).isPresent()) {
+			return;
+		}
+
+		Notification notification = new Notification(
+				event.getUserId(),
+				event.getOrderId(),
+				event.getRestaurantId(),
+				NotificationType.PAYMENT_SUCCESS,
+				"Payment successful",
+				"Payment for order " + event.getOrderId() + " was successful.");
+		notification.setEventId(event.getEventId());
+		notificationRepository.save(notification);
 	}
 
 	@Transactional(readOnly = true)

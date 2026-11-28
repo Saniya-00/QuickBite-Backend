@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.quickbite.notificationservice.dto.NotificationRequest;
 import com.quickbite.notificationservice.dto.NotificationResponse;
+import com.quickbite.notificationservice.dto.PaymentSuccessEvent;
 import com.quickbite.notificationservice.entity.Notification;
 import com.quickbite.notificationservice.entity.NotificationType;
 import com.quickbite.notificationservice.repository.NotificationRepository;
@@ -65,5 +66,23 @@ class NotificationServiceTest {
 
 		assertTrue(response.isRead());
 		verify(notificationRepository).save(notification);
+	}
+
+	@Test
+	void duplicatePaymentEventDoesNotCreateAnotherNotification() {
+		PaymentSuccessEvent event = new PaymentSuccessEvent();
+		event.setEventId("payment-event-7");
+		event.setOrderId(1001L);
+		event.setUserId(42L);
+		event.setRestaurantId(9L);
+		when(notificationRepository.findByEventId("payment-event-7"))
+				.thenReturn(Optional.empty(), Optional.of(new Notification()));
+
+		notificationService.processPaymentSuccess(event);
+
+		verify(notificationRepository).save(any(Notification.class));
+		notificationService.processPaymentSuccess(event);
+
+		verify(notificationRepository, org.mockito.Mockito.times(1)).save(any(Notification.class));
 	}
 }

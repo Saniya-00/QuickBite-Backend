@@ -19,6 +19,8 @@ import com.quickbite.authservice.dto.*;
 import com.quickbite.authservice.entity.User;
 import com.quickbite.authservice.exception.DuplicateEmailException;
 import com.quickbite.authservice.exception.InvalidCredentialsException;
+import com.quickbite.authservice.exception.InvalidRegistrationRoleException;
+import com.quickbite.authservice.entity.Role;
 import com.quickbite.authservice.repository.UserRepository;
 import com.quickbite.authservice.security.JwtUtil;
 import com.quickbite.authservice.service.AuthService;
@@ -89,6 +91,15 @@ class AuthServiceApplicationTests {
     }
 
     @Test
+    void registrationCannotAssignAdminRole() {
+        registerRequest.setRole(Role.ADMIN);
+
+        assertThrows(InvalidRegistrationRoleException.class, () -> authService.register(registerRequest));
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     void loginSuccessfully() {
         User user = new User("test@gmail.com", "hashedPassword");
 
@@ -98,7 +109,7 @@ class AuthServiceApplicationTests {
         when(passwordEncoder.matches("Test@123", "hashedPassword"))
                 .thenReturn(true);
 
-        when(jwtUtil.generateToken("test@gmail.com"))
+        when(jwtUtil.generateToken("test@gmail.com", Role.CUSTOMER))
                 .thenReturn("test-jwt-token");
 
         AuthResponse response = authService.login(loginRequest);
@@ -106,7 +117,7 @@ class AuthServiceApplicationTests {
         assertNotNull(response);
         assertEquals("test-jwt-token", response.getToken());
 
-        verify(jwtUtil).generateToken("test@gmail.com");
+        verify(jwtUtil).generateToken("test@gmail.com", Role.CUSTOMER);
     }
 
     @Test

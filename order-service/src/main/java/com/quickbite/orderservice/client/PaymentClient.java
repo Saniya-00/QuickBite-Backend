@@ -5,10 +5,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import com.quickbite.orderservice.dto.PaymentRequest;
+import com.quickbite.orderservice.dto.PaymentResponse;
 
-@FeignClient(name = "payment-service")
+@FeignClient(name = "payment-service", fallbackFactory = PaymentClientFallbackFactory.class)
 public interface PaymentClient {
 
 	@PostMapping("/api/payments")
-	void processPayment(@RequestBody PaymentRequest request);
+	PaymentResponse processPayment(@RequestBody PaymentRequest request);
 }

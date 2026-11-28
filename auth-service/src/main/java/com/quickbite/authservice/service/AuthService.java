@@ -14,6 +14,7 @@ import com.quickbite.authservice.entity.Role;
 import com.quickbite.authservice.entity.User;
 import com.quickbite.authservice.exception.DuplicateEmailException;
 import com.quickbite.authservice.exception.InvalidCredentialsException;
+import com.quickbite.authservice.exception.InvalidRegistrationRoleException;
 import com.quickbite.authservice.repository.UserRepository;
 import com.quickbite.authservice.security.JwtUtil;
 
@@ -33,6 +34,9 @@ public class AuthService {
 	@Transactional
 	public UserResponse register(RegisterRequest request) {
 		String email = request.getEmail().trim().toLowerCase();
+		if (request.getRole() == Role.ADMIN) {
+			throw new InvalidRegistrationRoleException("ADMIN role cannot be assigned during registration");
+		}
 		if (userRepository.existsByEmail(email)) {
 			throw new DuplicateEmailException("Email is already registered");
 		}
