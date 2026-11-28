@@ -144,3 +144,10 @@ The following environment variables are required:
 ```text
 DB_PASSWORD
 JWT_SECRET
+```
+
+## Notification Service
+
+The Notification Service runs on `http://localhost:8085`, registers with Eureka, and stores notifications in the PostgreSQL database `quickbite_notification`. Create that database manually and set `DB_PASSWORD` before starting the service.
+
+Endpoints are available under `/api/notifications` for creating, listing, marking as read, counting unread notifications, deleting notifications, and checking service health. The gateway route will be added during the integration phase.
