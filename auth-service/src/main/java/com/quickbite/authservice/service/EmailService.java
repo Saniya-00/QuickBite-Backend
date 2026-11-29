@@ -196,7 +196,8 @@ public class EmailService {
 	private String sendEmail(String[] to, String subject, String body) {
 		try {
 			SimpleMailMessage message = new SimpleMailMessage();
-			String sender = isNonBlank(mailFrom) ? mailFrom.trim() : mailUsername.trim();
+			boolean useCustomFrom = isNonBlank(mailFrom) && !"noreply@quickbite.local".equalsIgnoreCase(mailFrom.trim());
+			String sender = useCustomFrom ? mailFrom.trim() : mailUsername.trim();
 			message.setFrom(sender);
 			message.setTo(to);
 			message.setSubject(subject);

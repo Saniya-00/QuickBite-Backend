@@ -2,9 +2,9 @@ FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
 COPY src src
-RUN ./mvnw -B -DskipTests package && mv target/*.jar app.jar
+ENV MAVEN_OPTS="-Xmx512m"
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -B -DskipTests -Dmaven.artifact.threads=2 package && mv target/*.jar app.jar
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
